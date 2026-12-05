@@ -1,0 +1,83 @@
+[
+  {
+    "slug": "lake-elizabeth-campground",
+    "name": "Lake Elizabeth Campground",
+    "url": "https://bookings.parks.vic.gov.au/book/lake-elizabeth-campground",
+    "operator_id": 86225,
+    "control_id": 114,
+    "raw_params": {
+      "target": "#operator-product-availability",
+      "controlId": 114,
+      "operatorId": 86225,
+      "type": "accom",
+      "qtyOfDates": 14,
+      "queryStartDate": "2026-12-05",
+      "dateMinDateFromToday": 0,
+      "hideCalendarOnChange": true,
+      "alternativeDatePicker": true,
+      "datePickerCustomClass": "",
+      "datePickerAdditionalClasses": "",
+      "isGlobalCalendarLogicEnabled": false,
+      "globalCalendarShownClass": "betp-date-picker",
+      "modalCustomCss": "be-pavb-modal be-pavb-operator-details-modal",
+      "showModalHeader": true,
+      "modalHeaderText": "Product Availability",
+      "buttonText": "View Availability",
+      "showGridOnClick": true
+    }
+  },
+  {
+    "slug": "hammonds-campground",
+    "name": "Hammonds Campground",
+    "url": "https://bookings.parks.vic.gov.au/book/hammonds-campground",
+    "operator_id": 136130,
+    "control_id": 114,
+    "raw_params": {
+      "target": "#operator-product-availability",
+      "controlId": 114,
+      "operatorId": 136130,
+      "type": "accom",
+      "qtyOfDates": 14,
+      "queryStartDate": "2026-12-05",
+      "dateMinDateFromToday": 0,
+      "hideCalendarOnChange": true,
+      "alternativeDatePicker": true,
+      "datePickerCustomClass": "",
+      "datePickerAdditionalClasses": "",
+      "isGlobalCalendarLogicEnabled": false,
+      "globalCalendarShownClass": "betp-date-picker",
+      "modalCustomCss": "be-pavb-modal be-pavb-operator-details-modal",
+      "showModalHeader": true,
+      "modalHeaderText": "Product Availability",
+      "buttonText": "View Availability",
+      "showGridOnClick": true
+    }
+  },
+  {
+    "slug": "big-hill-campground",
+    "name": "Big Hill Campground",
+    "url": "https://bookings.parks.vic.gov.au/book/big-hill-campground",
+    "operator_id": 136125,
+    "control_id": 114,
+    "raw_params": {
+      "target": "#operator-product-availability",
+      "controlId": 114,
+      "operatorId": 136125,
+      "type": "accom",
+      "qtyOfDates": 14,
+      "queryStartDate": "2026-12-05",
+      "dateMinDateFromToday": 0,
+      "hideCalendarOnChange": true,
+      "alternativeDatePicker": true,
+      "datePickerCustomClass": "",
+      "datePickerAdditionalClasses": "",
+      "isGlobalCalendarLogicEnabled": false,
+      "globalCalendarShownClass": "betp-date-picker",
+      "modalCustomCss": "be-pavb-modal be-pavb-operator-details-modal",
+      "showModalHeader": true,
+      "modalHeaderText": "Product Availability",
+      "buttonText": "View Availability",
+      "showGridOnClick": true
+    }
+  }
+]

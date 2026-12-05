@@ -1,0 +1,90 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-forest-700: #2D5016;
+    --color-forest-600: #4A7C2F;
+    --color-earth-100: #f9edda;
+    --color-bark-100: #f3ede3;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-bark-50 text-bark-900 font-sans antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-forest-700 hover:bg-forest-800 text-white font-semibold px-5 py-2.5 rounded-lg transition-colors duration-150 inline-flex items-center gap-2 shadow-sm;
+  }
+
+  .btn-secondary {
+    @apply bg-white hover:bg-bark-50 text-forest-700 font-semibold px-5 py-2.5 rounded-lg border border-forest-200 transition-colors duration-150 inline-flex items-center gap-2 shadow-sm;
+  }
+
+  .btn-outline {
+    @apply border-2 border-forest-700 text-forest-700 hover:bg-forest-700 hover:text-white font-semibold px-5 py-2.5 rounded-lg transition-colors duration-150 inline-flex items-center gap-2;
+  }
+
+  .card {
+    @apply bg-white rounded-2xl shadow-sm border border-bark-100 overflow-hidden;
+  }
+
+  .badge-available {
+    @apply inline-flex items-center gap-1 bg-forest-100 text-forest-700 text-xs font-semibold px-2.5 py-1 rounded-full;
+  }
+
+  .badge-unavailable {
+    @apply inline-flex items-center gap-1 bg-red-50 text-red-600 text-xs font-semibold px-2.5 py-1 rounded-full;
+  }
+
+  .badge-partial {
+    @apply inline-flex items-center gap-1 bg-earth-100 text-earth-700 text-xs font-semibold px-2.5 py-1 rounded-full;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-2.5 rounded-lg border border-bark-200 bg-white text-bark-900 placeholder:text-bark-400 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:border-transparent transition-shadow duration-150;
+  }
+
+  .availability-cell-available {
+    @apply bg-forest-500 hover:bg-forest-600 cursor-default;
+  }
+
+  .availability-cell-unavailable {
+    @apply bg-red-400 hover:bg-red-500 cursor-default;
+  }
+
+  .availability-cell-unknown {
+    @apply bg-bark-200 cursor-default;
+  }
+}
+
+/* Availability grid styles */
+.avail-grid-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.avail-grid-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.avail-grid-scroll::-webkit-scrollbar-track {
+  @apply bg-bark-100 rounded;
+}
+
+.avail-grid-scroll::-webkit-scrollbar-thumb {
+  @apply bg-bark-300 rounded;
+}

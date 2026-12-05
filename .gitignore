@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+venv/
+.venv/
+dist/
+
+# Node.js
+node_modules/
+.npm
+
+# Next.js
+web/.next/
+web/.vercel/
+web/out/
+
+# Cloudflare
+.wrangler/
+
+# Data (scraped, not committed)
+campscout/data/availability/
+campscout/data/campgrounds.json
+
+# OS
+.DS_Store
+*.swp
+Thumbs.db
+
+# Secrets
+.env.local
+.env.production
