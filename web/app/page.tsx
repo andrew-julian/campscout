@@ -46,7 +46,7 @@ export default function HomePage() {
                 icon: "🔍",
                 title: "Search availability",
                 description:
-                  "Pick your dates, region, and preferences. We scan all known Parks Victoria campgrounds at once.",
+                  "Pick your dates and minimum nights. We check all known Parks Victoria campgrounds at once.",
               },
               {
                 icon: "📅",

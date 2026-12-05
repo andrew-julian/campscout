@@ -22,23 +22,10 @@ CREATE TABLE IF NOT EXISTS availability (
   UNIQUE(campground_slug, site_name, date)
 );
 
-CREATE TABLE IF NOT EXISTS watches (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  email TEXT,
-  checkin TEXT,
-  checkout TEXT,
-  min_nights INTEGER,
-  dog_friendly INTEGER DEFAULT 0,
-  regions TEXT,
-  created_at TEXT,
-  last_notified_at TEXT
-);
-
 -- Indexes for common queries
 CREATE INDEX IF NOT EXISTS idx_availability_slug ON availability(campground_slug);
 CREATE INDEX IF NOT EXISTS idx_availability_date ON availability(date);
 CREATE INDEX IF NOT EXISTS idx_availability_slug_date ON availability(campground_slug, date);
-CREATE INDEX IF NOT EXISTS idx_watches_email ON watches(email);
 
 -- Seed known campgrounds
 INSERT OR IGNORE INTO campgrounds (slug, name, operator_id, control_id, url, region) VALUES

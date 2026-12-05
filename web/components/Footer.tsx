@@ -20,7 +20,6 @@ export default function Footer() {
             <ul className="space-y-2 text-sm">
               <li><Link href="/" className="hover:text-white transition-colors">Search Availability</Link></li>
               <li><Link href="/campgrounds" className="hover:text-white transition-colors">Coverage Register</Link></li>
-              <li><Link href="/watch" className="hover:text-white transition-colors">Set a Watch Alert</Link></li>
             </ul>
           </div>
           <div>

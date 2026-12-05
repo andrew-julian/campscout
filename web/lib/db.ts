@@ -1,4 +1,4 @@
-import { Campground, AvailabilityRecord, Watch, D1Database } from "./types";
+import { Campground, AvailabilityRecord, D1Database } from "./types";
 
 // D1 binding is injected via Cloudflare Pages runtime
 // In dev, we use static JSON data
@@ -60,29 +60,7 @@ export async function searchAvailability(
   return [];
 }
 
-export async function createWatch(watch: Omit<Watch, "id">, db?: D1Database): Promise<boolean> {
-  if (!db) return false;
-  try {
-    await db
-      .prepare(
-        `INSERT INTO watches (email, checkin, checkout, min_nights, dog_friendly, regions, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        watch.email,
-        watch.checkin,
-        watch.checkout,
-        watch.min_nights,
-        watch.dog_friendly ? 1 : 0,
-        watch.regions,
-        new Date().toISOString()
-      )
-      .run();
-    return true;
-  } catch {
-    return false;
-  }
-}
+
 
 // Static data helpers for dev/build
 async function getStaticCampgrounds(): Promise<Campground[]> {

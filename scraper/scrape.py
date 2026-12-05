@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """
-CampScout - Parks Victoria Availability Scraper
-
-The BookEasy availability grid is rendered client-side via JavaScript.
-Static HTTP fetches only return a Handlebars template shell, not data.
-This scraper uses Playwright to render each page and extract the populated grid.
+CampScout - Parks Victoria Availability Scraper (Playwright edition)
+Uses headless Chromium to click "View Availability" and extract the rendered grid.
 """
 
 import json
@@ -13,181 +10,172 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-try:
-    from playwright.sync_api import sync_playwright
-    HAS_PLAYWRIGHT = True
-except ImportError:
-    HAS_PLAYWRIGHT = False
-
-import requests
-from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
 BASE_URL = "https://bookings.parks.vic.gov.au"
 DATA_DIR = Path(__file__).parent.parent / "data"
 AVAILABILITY_DIR = DATA_DIR / "availability"
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-AU,en;q=0.9",
-}
+# Chromium path (ms-playwright install)
+CHROMIUM_PATH = "/Users/mimisbrunnr/Library/Caches/ms-playwright/chromium-1223/chrome-mac/Chromium.app/Contents/MacOS/Chromium"
 
 
-def parse_availability_grid(html: str, slug: str, scraped_at: str) -> list[dict]:
+def clean_site_name(raw: str) -> str:
     """
-    Parse the rendered availability grid HTML into structured records.
-    
-    The grid structure (after JS rendering):
-    - Rows: <tr class="availability-grid-row ...">
-    - Site name: <th> in first column
-    - Date cells: <td><div class="availability-grid-body-availability available|unavailable">
-    
-    Dates are stored in the thead <th class="availability-grid-head-date"> elements,
-    with <span class="date-name">Mon</span><span class="date-day">6</span><span class="date-month">Dec</span>
-    We reconstruct dates from the year context + month + day.
+    Raw text looks like: "Lake Elizabeth CampgroundCampsite 01- Ro..."
+    Extract just "Campsite 01" (or similar short name after the campground name).
     """
-    soup = BeautifulSoup(html, "html.parser")
+    # Strip leading/trailing whitespace
+    text = raw.strip()
+    # Try to find "Campsite XX" or "Site XX" pattern
+    m = re.search(r"((?:Campsite|Site|Camp|Hut|Shelter)\s*\d+[A-Za-z]?(?:\s*[-–]\s*\w+)?)", text, re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    # If no pattern matches, try removing the campground name prefix
+    # Campground names typically end where the site name begins (capital letter after lowercase)
+    m2 = re.search(r"[a-z]([A-Z].+)$", text)
+    if m2:
+        return m2.group(1).strip()
+    # Fallback: just trim to 40 chars
+    return text[:40].strip()
+
+
+def parse_date_from_header(text: str) -> str | None:
+    """Parse a date column header into YYYY-MM-DD."""
+    text = text.strip()
+    for fmt in ["%d/%m/%Y", "%d %b %Y", "%d %B %Y", "%Y-%m-%d"]:
+        try:
+            return datetime.strptime(text, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    # Try partial formats like "5 Dec" (assume current year)
+    for fmt in ["%d %b", "%d %B"]:
+        try:
+            d = datetime.strptime(text, fmt)
+            now = datetime.now()
+            year = now.year if d.month >= now.month else now.year + 1
+            return f"{year}-{d.month:02d}-{d.day:02d}"
+        except ValueError:
+            continue
+    return None
+
+
+def scrape_campground(page, campground: dict) -> dict:
+    slug = campground["slug"]
+    url = f"{BASE_URL}/book/{slug}"
+    scraped_at = datetime.now(timezone.utc).isoformat()
+
+    print(f"  → {slug}")
+
     records = []
 
-    # Find the availability grid table
-    grid = soup.find("table", class_="availability-grid")
-    if not grid:
-        return []
-
-    # Extract dates from column headers
-    date_headers = grid.find_all("th", class_="availability-grid-head-date")
-    dates = []
-    current_year = datetime.now().year
-    for th in date_headers:
-        day_span = th.find(class_="date-day")
-        month_span = th.find(class_="date-month")
-        if not day_span or not month_span:
-            dates.append(None)
-            continue
-        try:
-            day = int(day_span.get_text(strip=True))
-            month_str = month_span.get_text(strip=True)
-            # Parse month name (Jan, Feb, etc.)
-            month = datetime.strptime(month_str, "%b").month
-            # Handle year wrap (Dec → Jan crosses year)
-            year = current_year
-            if month < datetime.now().month - 1:
-                year = current_year + 1
-            date_str = f"{year}-{month:02d}-{day:02d}"
-            dates.append(date_str)
-        except (ValueError, AttributeError):
-            dates.append(None)
-
-    if not dates:
-        return []
-
-    # Extract rows
-    rows = grid.find_all("tr", class_=re.compile(r"availability-grid-row"))
-    for row in rows:
-        # Site name from the row header <th>
-        name_th = row.find("th", scope="row") or row.find("th")
-        if not name_th:
-            continue
-        # Get the site name text (strip customer name data-cs-mask spans)
-        name_parts = []
-        for span in name_th.find_all("span"):
-            if span.get("data-cs-mask"):
-                continue
-            text = span.get_text(strip=True)
-            if text:
-                name_parts.append(text)
-        site_name = " ".join(name_parts).strip() or name_th.get_text(strip=True).strip()
-        if not site_name:
-            continue
-
-        # Availability cells — one per date column
-        cells = row.find_all("td")
-        for i, cell in enumerate(cells):
-            if i >= len(dates) or dates[i] is None:
-                continue
-            avail_div = cell.find(class_="availability-grid-body-availability")
-            if avail_div is None:
-                continue
-            classes = avail_div.get("class", [])
-            available = "available" in classes and "unavailable" not in classes
-            records.append({
-                "campground_slug": slug,
-                "site_name": site_name,
-                "date": dates[i],
-                "available": 1 if available else 0,
-                "scraped_at": scraped_at,
-            })
-
-    return records
-
-
-def scrape_with_playwright(slug: str, operator_id: int, pw_context) -> str | None:
-    """Use Playwright to render the campground page and return the grid HTML."""
-    url = f"{BASE_URL}/{slug}"
     try:
-        page = pw_context.new_page()
-        page.goto(url, wait_until="networkidle", timeout=60000)
-        
-        # Click "View Availability" — BookEasy renders it as div.beg-action-button
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+
+        # Click the "View Availability" button
         try:
             btn = page.locator(".beg-action-button").filter(has_text="View Availability").first
+            btn.wait_for(state="visible", timeout=15000)
             btn.click()
-            page.wait_for_selector(".availability-grid-row", timeout=20000)
-        except Exception:
-            try:
-                page.wait_for_selector(".availability-grid-row", timeout=10000)
-            except Exception:
-                pass
-        
-        html = page.content()
-        page.close()
-        return html
-    except Exception as e:
-        print(f"  Playwright error for {slug}: {e}")
+        except PWTimeout:
+            print(f"    ⚠️  No 'View Availability' button found for {slug}")
+            return {"slug": slug, "records": [], "error": "no_button"}
+
+        # Wait for the grid to render
         try:
-            page.close()
-        except Exception:
-            pass
-        return None
+            page.wait_for_selector(".availability-grid-row", timeout=20000)
+        except PWTimeout:
+            print(f"    ⚠️  Availability grid did not render for {slug}")
+            return {"slug": slug, "records": [], "error": "grid_timeout"}
 
+        # Extract date column headers
+        # They're typically in .availability-grid-header or thead th elements
+        date_headers = []
+        header_els = page.query_selector_all(
+            ".availability-grid-header .availability-grid-body-availability, "
+            ".availability-grid-header th, "
+            ".availability-grid-header td"
+        )
+        if not header_els:
+            # Try to get dates from first row's data attributes
+            first_cells = page.query_selector_all(
+                ".availability-grid-row:first-child .availability-grid-body-availability"
+            )
+            for cell in first_cells:
+                d = (
+                    cell.get_attribute("data-date")
+                    or cell.get_attribute("data-day")
+                    or cell.get_attribute("title")
+                    or ""
+                )
+                date_headers.append(d)
+        else:
+            for el in header_els:
+                date_headers.append(el.inner_text().strip())
 
-def scrape_campground(slug: str, operator_id: int, control_id: int, name: str, pw_context=None) -> dict:
-    """Scrape availability for a single campground."""
-    scraped_at = datetime.now(timezone.utc).isoformat()
-    print(f"  Scraping {slug} (operatorId={operator_id})...")
+        # Parse date headers
+        parsed_dates = [parse_date_from_header(h) for h in date_headers]
 
-    html = None
+        # Extract rows
+        rows = page.query_selector_all(".availability-grid-row")
+        print(f"    Found {len(rows)} site rows")
 
-    # Try Playwright first (renders JS, gets real grid data)
-    if pw_context:
-        html = scrape_with_playwright(slug, operator_id, pw_context)
+        for row in rows:
+            # Get site name from first cell / header
+            name_el = row.query_selector(
+                ".availability-grid-row-header, th, "
+                "td:first-child, .availability-grid-row-name"
+            )
+            if not name_el:
+                continue
+            raw_name = name_el.inner_text()
+            site_name = clean_site_name(raw_name)
+            if not site_name:
+                continue
 
-    if not html:
-        print(f"  ⚠️  Playwright failed or not available for {slug}, skipping")
-        return {"slug": slug, "records": [], "error": "fetch_failed"}
+            # Get availability cells
+            cells = row.query_selector_all(".availability-grid-body-availability")
 
-    records = parse_availability_grid(html, slug, scraped_at)
-    print(f"  → Found {len(records)} availability records")
+            for i, cell in enumerate(cells):
+                classes = cell.get_attribute("class") or ""
+                available = "available" in classes and "unavailable" not in classes
 
-    # Save to file
-    AVAILABILITY_DIR.mkdir(parents=True, exist_ok=True)
-    output = {
+                # Get date — from parsed headers, data attribute, or title
+                date = None
+                if i < len(parsed_dates) and parsed_dates[i]:
+                    date = parsed_dates[i]
+                else:
+                    raw_date = (
+                        cell.get_attribute("data-date")
+                        or cell.get_attribute("data-day")
+                        or cell.get_attribute("title")
+                        or ""
+                    )
+                    date = parse_date_from_header(raw_date)
+
+                if date:
+                    records.append({
+                        "campground_slug": slug,
+                        "site_name": site_name,
+                        "date": date,
+                        "available": 1 if available else 0,
+                        "scraped_at": scraped_at,
+                    })
+
+    except Exception as e:
+        print(f"    ❌ Error: {e}")
+        return {"slug": slug, "records": [], "error": str(e)}
+
+    print(f"    ✅ {len(records)} availability records")
+    return {
         "slug": slug,
-        "name": name,
+        "name": campground.get("name", slug),
         "scraped_at": scraped_at,
         "records": records,
     }
-    with open(AVAILABILITY_DIR / f"{slug}.json", "w") as f:
-        json.dump(output, f, indent=2)
-
-    return output
 
 
-def run(limit: int = None):
-    if not HAS_PLAYWRIGHT:
-        print("❌ Playwright not installed. Run: pip3 install playwright && playwright install chromium")
-        return
-
+def run():
     campgrounds_path = DATA_DIR / "campgrounds.json"
     if not campgrounds_path.exists():
         print("❌ campgrounds.json not found. Run catalogue.py first.")
@@ -196,50 +184,56 @@ def run(limit: int = None):
     with open(campgrounds_path) as f:
         campgrounds = json.load(f)
 
-    # Only scrape campgrounds with known operatorId
-    to_scrape = [cg for cg in campgrounds if cg.get("operator_id") and cg.get("control_id")]
-    if limit:
-        to_scrape = to_scrape[:limit]
+    # Only scrape campgrounds that have operator_id (confirmed in BookEasy)
+    scrapeable = [cg for cg in campgrounds if cg.get("operator_id")]
+    print(f"Scraping {len(scrapeable)}/{len(campgrounds)} campgrounds (those with known operatorId)")
 
-    print(f"Scraping {len(to_scrape)} campgrounds (of {len(campgrounds)} total) with known operatorIds...")
-    results = []
+    AVAILABILITY_DIR.mkdir(parents=True, exist_ok=True)
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=CHROMIUM_PATH,
+            headless=True,
+            args=["--no-sandbox", "--disable-dev-shm-usage"],
+        )
         context = browser.new_context(
             user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            locale="en-AU",
+            viewport={"width": 1280, "height": 800},
         )
 
-        for i, cg in enumerate(to_scrape):
-            print(f"\n[{i+1}/{len(to_scrape)}] {cg['slug']}")
-            result = scrape_campground(
-                slug=cg["slug"],
-                operator_id=cg["operator_id"],
-                control_id=cg["control_id"],
-                name=cg.get("name", cg["slug"]),
-                pw_context=context,
-            )
-            results.append(result)
-            if i < len(to_scrape) - 1:
-                time.sleep(0.5)  # Be a good citizen
+        for i, cg in enumerate(scrapeable):
+            print(f"\n[{i+1}/{len(scrapeable)}] {cg['slug']}")
+            page = context.new_page()
+            try:
+                result = scrape_campground(page, cg)
+            finally:
+                page.close()
 
-        context.close()
+            # Save to file
+            out_path = AVAILABILITY_DIR / f"{cg['slug']}.json"
+            output = {
+                "slug": cg["slug"],
+                "name": cg.get("name", cg["slug"]),
+                "scraped_at": result.get("scraped_at", datetime.now(timezone.utc).isoformat()),
+                "records": result.get("records", []),
+            }
+            with open(out_path, "w") as f:
+                json.dump(output, f, indent=2)
+
+            if i < len(scrapeable) - 1:
+                time.sleep(1.5)  # polite delay between campgrounds
+
         browser.close()
 
     # Summary
-    total_records = sum(len(r.get("records", [])) for r in results)
-    errors = [r for r in results if "error" in r]
-    print(f"\n✅ Scraping complete:")
-    print(f"   {len(results)} campgrounds scraped")
-    print(f"   {total_records} availability records")
-    if errors:
-        print(f"   ⚠️  {len(errors)} errors: {[e['slug'] for e in errors[:10]]}")
-
-    return results
+    total = sum(
+        len(json.load(open(AVAILABILITY_DIR / f"{cg['slug']}.json")).get("records", []))
+        for cg in scrapeable
+        if (AVAILABILITY_DIR / f"{cg['slug']}.json").exists()
+    )
+    print(f"\n✅ Done. {total} total availability records across {len(scrapeable)} campgrounds.")
+    print(f"   Output: {AVAILABILITY_DIR}/")
 
 
 if __name__ == "__main__":
-    import sys
-    limit = int(sys.argv[1]) if len(sys.argv) > 1 else None
-    run(limit=limit)
+    run()

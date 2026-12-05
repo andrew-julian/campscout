@@ -11,7 +11,6 @@ export default function Nav() {
   const links = [
     { href: "/", label: "Search" },
     { href: "/campgrounds", label: "Coverage" },
-    { href: "/watch", label: "Watch Alerts" },
   ];
 
   return (
